@@ -1,24 +1,24 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SomniLoop | Sleep EEG workstation</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#0c1723;color:#eaf5fb;font:15px system-ui,sans-serif}main{max-width:1470px;margin:auto;padding:24px}header,section{border-bottom:1px solid #365166;padding:14px 0}h1{font-size:32px;margin:0}h2{font-size:19px;margin:8px 0}label,button,a{display:inline-block;margin:5px}input,button,select{background:#192e41;color:white;border:1px solid #496175;border-radius:5px;padding:7px}button,a{cursor:pointer}a{color:#75ded1}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}.plot{height:245px;background:#122335}output{color:#87dfd0}pre{white-space:pre-wrap}#wear.on{color:#ffbf69;font-weight:bold}small{color:#a6bbcd}table{border-collapse:collapse}td,th{padding:5px 10px;border-bottom:1px solid #375264}
+*{box-sizing:border-box}body{margin:0;background:#0c1723;color:#eaf5fb;font:15px system-ui,sans-serif}main{max-width:1470px;margin:auto;padding:24px}header,section{border-bottom:1px solid #365166;padding:14px 0}h1{font-size:32px;margin:0}h2{font-size:19px;margin:8px 0}label,button,a{display:inline-block;margin:5px}input,button,select{background:#332842;color:white;border:1px solid #796789;border-radius:5px;padding:7px}button,a{cursor:pointer}a{color:#d7bdff}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}.plot{height:245px;background:#291f38}output{color:#87dfd0}pre{white-space:pre-wrap}#wear.on{color:#ffbf69;font-weight:bold}small{color:#a6bbcd}table{border-collapse:collapse}td,th{padding:5px 10px;border-bottom:1px solid #375264}
 
 :root { color-scheme: dark; }
-body { background:#09131d; color:#ecf4fa; font-family:"Segoe UI",system-ui,sans-serif; }
+body { background:#141020; color:#ecf4fa; font-family:"Segoe UI",system-ui,sans-serif; }
 main { max-width:1480px; padding:20px clamp(12px,3vw,42px) 40px; }
 header { padding:8px 0 18px; border:0; }
 header h1 { letter-spacing:-.045em; font-size:clamp(32px,4vw,48px); }
 header small { color:#9fb8c8; font-size:14px; }
-section { background:#10202e; border:1px solid #294153; border-radius:14px;
+section { background:#221c32; border:1px solid #51425f; border-radius:14px;
           padding:16px 18px; margin:0 0 14px; }
 h2 { margin:0 0 12px; font-size:20px; letter-spacing:-.02em; }
 label { color:#cbdbe7; }
 button,select,input { border-radius:7px; }
 button { font-weight:600; }
-button:hover { border-color:#69d9c4; }
+button:hover { border-color:#d7bdff; }
 button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible {
     outline:3px solid #ffca76; outline-offset:2px;
 }
-#go { background:#79dec9; color:#08241f; border-color:#79dec9; }
+#go { background:#ceb0ff; color:#28143f; border-color:#ceb0ff; }
 #status,#clock,#acoustic { display:inline-block; padding:5px 8px; font-variant-numeric:tabular-nums; }
 .plot { border-radius:9px; overflow:hidden; }
 #overviewPlot { height:235px; }
@@ -52,7 +52,7 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible {
 
 <style>
 .sl-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.sl-pair article{min-width:0;background:#10202e;border:1px solid #314859;border-radius:10px;padding:8px}
+.sl-pair article{min-width:0;background:#221c32;border:1px solid #51425f;border-radius:10px;padding:8px}
 .sl-pair h3{font-size:15px;margin:5px 8px}.sl-pair article div[id]{height:215px}
 #sl-match{color:#ffcf86;font-variant-numeric:tabular-nums}
 @media(max-width:650px){.sl-pair{grid-template-columns:1fr}}
@@ -193,7 +193,7 @@ function followDemoState(frame) {
   updateContinuousAudio();
 }
 function trace(name,x,y,i){return {name,x,y,mode:'lines',line:{width:1.4,color:colors[i%6]},connectgaps:false}}
-function plot(id,tr,title,ytitle,extra={}){Plotly.react(id,tr,{title:{text:title,font:{size:14}},paper_bgcolor:'#122335',plot_bgcolor:'#122335',font:{color:'#dcebfa',size:10},margin:{l:55,r:12,t:32,b:37},legend:{orientation:'h'},yaxis:{title:{text:ytitle},...extra},uirevision:id},{responsive:true,displayModeBar:false})}
+function plot(id,tr,title,ytitle,extra={}){Plotly.react(id,tr,{title:{text:title,font:{size:14}},paper_bgcolor:'#291f38',plot_bgcolor:'#291f38',font:{color:'#dcebfa',size:10},margin:{l:55,r:12,t:32,b:37},legend:{orientation:'h'},yaxis:{title:{text:ytitle},...extra},uirevision:id},{responsive:true,displayModeBar:false})}
 function draw(){
  let e=history.at(-1);if(!e)return;
  let w=[],p=[];e.channels.forEach((c,i)=>{if(c.raw){let x=c.raw.map((_,j)=>e.window_start+j/100);w.push(trace(names[i]+' raw',x,c.raw,2+i),trace(names[i]+' filtered',x,c.filtered,i))}
@@ -273,12 +273,12 @@ el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the ev
       line:{color:'#73ddc7',width:2,shape:'hv'},
       hovertemplate:'%{x:.2f} hours<extra>Expert reference</extra>'
     }],{
-      paper_bgcolor:'#10202e',plot_bgcolor:'#10202e',
+      paper_bgcolor:'#221c32',plot_bgcolor:'#221c32',
       font:{color:'#d7e6ef',size:11},showlegend:false,
       margin:{l:66,r:18,t:8,b:48},
-      xaxis:{title:{text:'Hours from EEG start'},gridcolor:'#263b4a'},
+      xaxis:{title:{text:'Hours from EEG start'},gridcolor:'#43374e'},
       yaxis:{tickmode:'array',tickvals:[0,1,2,3,4,5],ticktext:names,
-             range:[-.35,5.35],gridcolor:'#263b4a'},
+             range:[-.35,5.35],gridcolor:'#43374e'},
       shapes:[cursor(startSecond/3600)]
     },{responsive:true,displayModeBar:false});
     if (version === revision) ready = true;
@@ -410,10 +410,10 @@ el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the ev
     const shapes=[{type:'line',xref:'x',yref:'paper',x0:t,x1:t,y0:0,y1:1,line:{color:'#ffcf72',width:1}}];
     for(const b of bouts)if(b.known && b.start>=lo && b.start<=Math.min(t,hi))shapes.push({
       type:'line',xref:'x',yref:'paper',x0:b.start,x1:b.start,y0:0,y1:1,line:{color:'#72dac6',dash:'dot',width:2}});
-    const axis=(domain,vals,labels,range)=>({domain,tickvals:vals,ticktext:labels,range,fixedrange:true,gridcolor:'#263d50',zeroline:false});
-    Plotly.react('sl-combined',traces,{height:480,paper_bgcolor:'#10202e',plot_bgcolor:'#10202e',
+    const axis=(domain,vals,labels,range)=>({domain,tickvals:vals,ticktext:labels,range,fixedrange:true,gridcolor:'#43374e',zeroline:false});
+    Plotly.react('sl-combined',traces,{height:480,paper_bgcolor:'#221c32',plot_bgcolor:'#221c32',
       font:{color:'#d7e7ef',size:11},margin:{l:118,r:22,t:36,b:52},legend:{orientation:'h',y:1.12},
-      xaxis:{range:[lo,hi],anchor:'y4',title:{text:'Recording time (seconds)'},fixedrange:true,gridcolor:'#263d50'},
+      xaxis:{range:[lo,hi],anchor:'y4',title:{text:'Recording time (seconds)'},fixedrange:true,gridcolor:'#43374e'},
       yaxis:axis([.61,1],[0,1,2,3,4,5],stageNames,[-.3,5.35]),
       yaxis2:axis([.39,.55],[0,1],['Fpz–Cz below','Fpz–Cz high'],[-.3,1.6]),
       yaxis3:axis([.18,.34],[0,1],['Pz–Oz below','Pz–Oz high'],[-.3,1.6]),
@@ -454,7 +454,7 @@ el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the ev
     if(!lastDraw || t%30===0 || performance.now()-lastDraw>=900){draw(t); lastDraw=performance.now()}
   });
 })();
-</script><section id="sl-native-panel" style="border:1px solid #385565;border-radius:12px;padding:18px;background:#10212f">
+</script><section id="sl-native-panel" style="border:1px solid #5a4b66;border-radius:12px;padding:18px;background:#221c32">
 <h2>SomniLoop sleep stage</h2>
 <strong id="sl-native-label" style="font-size:2.2em;color:#ffbd78">Awaiting playback</strong>
 <p id="sl-native-caption">Every completed 30-second EEG epoch receives a five-stage estimate when signal is usable.</p>
@@ -491,7 +491,7 @@ el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the ev
      (expert&&s.label?' | '+(s.label===expert?'Agree':'Disagree'):'');
   const refs=ref.filter(([l,r])=>l<b&&r>a).map(([l,r,v])=>[Math.max(l,a),Math.min(r,b),map[v]]);
   Plotly.react('sl-native-plot',[line(refs,'Expert','#72ddc5','solid'),line(rows,'SomniLoop prediction','#ffb675','dash')],{
-    paper_bgcolor:'#10212f',plot_bgcolor:'#10212f',font:{color:'#d7e8ed'},margin:{l:60,r:15,t:14,b:50},
+    paper_bgcolor:'#221c32',plot_bgcolor:'#221c32',font:{color:'#d7e8ed'},margin:{l:60,r:15,t:14,b:50},
     legend:{orientation:'h'},xaxis:{range:[a,b],title:{text:'Recording seconds'}},yaxis:{range:[-.35,4.35],tickvals:[0,1,2,3,4],ticktext:stages}
   },{responsive:true,displayModeBar:false})
  });
