@@ -6,7 +6,7 @@
 body { background:#141020; color:#ecf4fa; font-family:"Segoe UI",system-ui,sans-serif; }
 main { max-width:1480px; padding:20px clamp(12px,3vw,42px) 40px; }
 header { padding:8px 0 18px; border:0; }
-header h1 { letter-spacing:-.045em; font-size:clamp(32px,4vw,48px); }
+header h1 { font-family:Georgia,serif; font-weight:normal; letter-spacing:-.025em; font-size:clamp(34px,4vw,48px); }
 header small { color:#9fb8c8; font-size:14px; }
 section { background:#221c32; border:1px solid #51425f; border-radius:14px;
           padding:16px 18px; margin:0 0 14px; }
@@ -31,14 +31,14 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible {
 @media(max-width:650px) { section { padding:12px; } main { padding:12px; } }
 
 </style><main>
-<header><h1>SomniLoop</h1><small>Sleep EEG workstation · NeuroGuard research playback</small></header>
-<section><label>Recording <select id="rec"></select></label><label>Start at second <input id="start" type="number" min="0" value="30600"></label><label>Speed <select id="speed"><option>1</option><option>2</option><option>5</option><option>10</option></select>×</label><label><input type="checkbox" id="strict" checked>Two-channel confirmation</label><br>
-<button id="go">Start / reset</button><button id="pause">Pause</button><button id="resume">Resume</button><button id="stop">Stop &amp; export</button><output id="status">Connecting…</output></section>
-<section><label><input id="sound" type="checkbox">Enable demonstration audio</label><label>Volume <input id="vol" type="range" value="8" min="0" max="30"></label>
+<header><h1>SomniLoop</h1><small>Replay a sleep recording and compare SomniLoop’s predictions with the expert scores.</small></header>
+<section><label>Recording <select id="rec"></select></label><label>Start time (s) <input id="start" type="number" min="0" value="30600"></label><label>Speed <select id="speed"><option>1</option><option>2</option><option>5</option><option>10</option></select>×</label><label><input type="checkbox" id="strict" checked>Two-channel confirmation</label><br>
+<button id="go">Start or restart</button><button id="pause">Pause</button><button id="resume">Resume</button><button id="stop">Stop &amp; export</button><output id="status">Connecting…</output></section>
+<section><label><input id="sound" type="checkbox">Play cue sounds</label><label>Volume <input id="vol" type="range" value="8" min="0" max="30"></label>
 <select id="tone"><option>delta</option><option>sigma</option><option>calming</option></select><button id="preview">Test selected sound</button><span id="wear">Wearable simulation idle</span><br><output id="acoustic">Audio off</output></section>
 <section><h2>EEG &amp; spectrum</h2><output id="clock"></output><div class="grid"><div class="plot" id="wave"></div><div class="plot" id="psd"></div></div></section>
 <section><h2>Band power &amp; adaptive thresholds</h2><label>Channel <select id="pick"><option>Fpz-Cz</option><option>Pz-Oz</option></select></label><label>Power <select id="units"><option>Relative (%)</option><option>Absolute (µV²)</option></select></label><div class="plot" id="trend"></div></section>
-<section><h2>NeuroGuard &amp; cue decisions</h2><div id="info"></div><pre id="decision"></pre><div class="plot" id="timeline"></div></section>
+<section><h2>When and why cues play</h2><div id="info"></div><pre id="decision"></pre><div class="plot" id="timeline"></div></section>
 <section><h2>Session export</h2><p id="links">Stop playback to save the session.</p><pre id="summary"></pre></section>
 <section><h2>Scientific validation</h2><button id="refresh">Load evaluation results</button><div id="metrics"></div><details><summary>Settings and participant-level results</summary><pre id="validation"></pre></details></section>
 <section id="expert-overview">
@@ -455,7 +455,7 @@ el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the ev
   });
 })();
 </script><section id="sl-native-panel" style="border:1px solid #5a4b66;border-radius:12px;padding:18px;background:#221c32">
-<h2>SomniLoop sleep stage</h2>
+<h2>Predicted sleep stage</h2>
 <strong id="sl-native-label" style="font-size:2.2em;color:#ffbd78">Awaiting playback</strong>
 <p id="sl-native-caption">Every completed 30-second EEG epoch receives a five-stage estimate when signal is usable.</p>
 <div id="sl-native-plot" style="height:270px"></div></section>
