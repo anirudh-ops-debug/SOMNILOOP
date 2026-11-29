@@ -1,0 +1,500 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SomniLoop | Sleep EEG workstation</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1723;color:#eaf5fb;font:15px system-ui,sans-serif}main{max-width:1470px;margin:auto;padding:24px}header,section{border-bottom:1px solid #365166;padding:14px 0}h1{font-size:32px;margin:0}h2{font-size:19px;margin:8px 0}label,button,a{display:inline-block;margin:5px}input,button,select{background:#192e41;color:white;border:1px solid #496175;border-radius:5px;padding:7px}button,a{cursor:pointer}a{color:#75ded1}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:12px}.plot{height:245px;background:#122335}output{color:#87dfd0}pre{white-space:pre-wrap}#wear.on{color:#ffbf69;font-weight:bold}small{color:#a6bbcd}table{border-collapse:collapse}td,th{padding:5px 10px;border-bottom:1px solid #375264}
+
+:root { color-scheme: dark; }
+body { background:#09131d; color:#ecf4fa; font-family:"Segoe UI",system-ui,sans-serif; }
+main { max-width:1480px; padding:20px clamp(12px,3vw,42px) 40px; }
+header { padding:8px 0 18px; border:0; }
+header h1 { letter-spacing:-.045em; font-size:clamp(32px,4vw,48px); }
+header small { color:#9fb8c8; font-size:14px; }
+section { background:#10202e; border:1px solid #294153; border-radius:14px;
+          padding:16px 18px; margin:0 0 14px; }
+h2 { margin:0 0 12px; font-size:20px; letter-spacing:-.02em; }
+label { color:#cbdbe7; }
+button,select,input { border-radius:7px; }
+button { font-weight:600; }
+button:hover { border-color:#69d9c4; }
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible {
+    outline:3px solid #ffca76; outline-offset:2px;
+}
+#go { background:#79dec9; color:#08241f; border-color:#79dec9; }
+#status,#clock,#acoustic { display:inline-block; padding:5px 8px; font-variant-numeric:tabular-nums; }
+.plot { border-radius:9px; overflow:hidden; }
+#overviewPlot { height:235px; }
+#expertStage { font-weight:650; color:#ffce81; }
+#expertHint { margin:3px 0 8px; color:#afc2cf; }
+#expert-overview .overview-head { display:flex; flex-wrap:wrap; align-items:baseline;
+                                 justify-content:space-between; gap:6px; }
+#info,#decision,#summary { line-height:1.55; }
+#metrics { overflow:auto; }
+@media(max-width:650px) { section { padding:12px; } main { padding:12px; } }
+
+</style><main>
+<header><h1>SomniLoop</h1><small>Sleep EEG workstation · NeuroGuard research playback</small></header>
+<section><label>Recording <select id="rec"></select></label><label>Start at second <input id="start" type="number" min="0" value="30600"></label><label>Speed <select id="speed"><option>1</option><option>2</option><option>5</option><option>10</option></select>×</label><label><input type="checkbox" id="strict" checked>Two-channel confirmation</label><br>
+<button id="go">Start / reset</button><button id="pause">Pause</button><button id="resume">Resume</button><button id="stop">Stop &amp; export</button><output id="status">Connecting…</output></section>
+<section><label><input id="sound" type="checkbox">Enable demonstration audio</label><label>Volume <input id="vol" type="range" value="8" min="0" max="30"></label>
+<select id="tone"><option>delta</option><option>sigma</option><option>calming</option></select><button id="preview">Test selected sound</button><span id="wear">Wearable simulation idle</span><br><output id="acoustic">Audio off</output></section>
+<section><h2>EEG &amp; spectrum</h2><output id="clock"></output><div class="grid"><div class="plot" id="wave"></div><div class="plot" id="psd"></div></div></section>
+<section><h2>Band power &amp; adaptive thresholds</h2><label>Channel <select id="pick"><option>Fpz-Cz</option><option>Pz-Oz</option></select></label><label>Power <select id="units"><option>Relative (%)</option><option>Absolute (µV²)</option></select></label><div class="plot" id="trend"></div></section>
+<section><h2>NeuroGuard &amp; cue decisions</h2><div id="info"></div><pre id="decision"></pre><div class="plot" id="timeline"></div></section>
+<section><h2>Session export</h2><p id="links">Stop playback to save the session.</p><pre id="summary"></pre></section>
+<section><h2>Scientific validation</h2><button id="refresh">Load evaluation results</button><div id="metrics"></div><details><summary>Settings and participant-level results</summary><pre id="validation"></pre></details></section>
+<section id="expert-overview">
+  <div class="overview-head">
+    <h2>Expert hypnogram</h2>
+    <output id="expertStage">Awaiting playback</output>
+  </div>
+  <p id="expertHint">Start a recording to view its expert-scored stages. The vertical line follows playback.</p>
+  <div id="overviewPlot" aria-label="Expert sleep stages across the recording"></div>
+</section>
+
+<style>
+.sl-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.sl-pair article{min-width:0;background:#10202e;border:1px solid #314859;border-radius:10px;padding:8px}
+.sl-pair h3{font-size:15px;margin:5px 8px}.sl-pair article div[id]{height:215px}
+#sl-match{color:#ffcf86;font-variant-numeric:tabular-nums}
+@media(max-width:650px){.sl-pair{grid-template-columns:1fr}}
+</style><section id="sl-compare"><h2>Expert stage and channel response</h2><p id="sl-delay">Start playback to measure channel timing.</p><div id="sl-combined"></div><p id="sl-match">Awaiting a complete 30-second epoch.</p><small>Dotted teal: expert N3 onset. Gold: playback. Gaps: unavailable. Diamonds: epoch decisions at their actual reporting times.</small></section></main>
+<script src="/plot.js"></script><script>
+const el=id=>document.getElementById(id), send=o=>{if(ws.readyState===1)ws.send(JSON.stringify(o))};
+const ws=new WebSocket('ws://'+location.host+'/ws');
+let history=[],ref=[],sid='',speed=1,ctx,lastSound=-Infinity,cooldown=30,drawn=0,sessionActive=false;
+const colors=['#6cdcc7','#ffbf69','#91adff','#f191ad','#93cbe6','#caa0ef'],names=['Fpz-Cz','Pz-Oz'];
+fetch('/records').then(r=>r.json()).then(d=>{for(const name of d.names)el('rec').add(new Option(name,name));el('rec').value=d.default}).catch(()=>el('status').textContent='Recording inventory failed. Check config.json.');
+ws.onopen=()=>el('status').textContent='Connected';ws.onclose=()=>el('status').textContent='Disconnected. Reload after restarting the server.';
+el('go').onclick=()=>send({cmd:'start',record:el('rec').value,start:Number(el('start').value),speed:Number(el('speed').value),strict:el('strict').checked});
+for(const cmd of ['pause','resume','stop'])el(cmd).onclick=()=>{send({cmd});el('status').textContent=cmd};
+const fmt=(v,n=2)=>Number.isFinite(v)?v.toFixed(n):'—';
+
+const previewLabel = el('preview').textContent;
+const demoHz = {delta: 400, sigma: 600, calming: 220};
+let liveTone = null, oscillator = null, gain = null;
+let latestFrame = null, previewTone = null, audioTimer = null, audioPlaying = false;
+let audioGeneration = 0;
+
+function updateContinuousAudio(reason = '') {
+  const requested = previewTone ?? latestFrame?.tone ?? null;
+  const next = el('sound').checked && ctx?.state === 'running' ? requested : null;
+  if (next && !oscillator) {
+    oscillator = ctx.createOscillator();
+    gain = ctx.createGain();
+    oscillator.frequency.value = demoHz[next];
+    gain.gain.value = 0;
+    oscillator.connect(gain).connect(ctx.destination);
+    oscillator.start();
+  }
+  if (oscillator) {
+    const now = ctx.currentTime;
+    if (next && next !== liveTone) {
+      oscillator.frequency.setTargetAtTime(demoHz[next], now, 0.012);
+    }
+    gain.gain.setTargetAtTime(next ? Number(el('vol').value) / 100 : 0, now, 0.012);
+  }
+  if (next !== liveTone && sessionActive && !previewTone) {
+    if (liveTone) send({cmd:'audio', id:sid, status:'continuous tone stopped',
+      cue:liveTone, time:latestFrame?.time ?? null});
+    if (next) send({cmd:'audio', id:sid, status:'continuous tone scheduled',
+      cue:next, time:latestFrame?.time ?? null});
+  }
+  liveTone = next;
+  el('acoustic').textContent = !el('sound').checked ? 'Audio off'
+    : next ? next + (previewTone ? ' · preview' : ' · continuous demo tone')
+    : 'Silent · ' + (reason || latestFrame?.reason || 'waiting for an eligible state');
+}
+
+function clearDemoAudio(reason) {
+  audioGeneration++;
+  clearTimeout(audioTimer);
+  latestFrame = previewTone = null;
+  el('preview').textContent = previewLabel;
+  updateContinuousAudio(reason);
+}
+
+el('sound').onchange = async () => {
+  if (!el('sound').checked) {
+    previewTone = null;
+    el('preview').textContent = previewLabel;
+    updateContinuousAudio();
+    return;
+  }
+  try {
+    ctx ??= new AudioContext();
+    await ctx.resume();
+    updateContinuousAudio();
+  } catch {
+    el('acoustic').textContent = 'Browser audio unavailable';
+  }
+};
+el('vol').oninput = () => updateContinuousAudio();
+el('preview').onclick = async () => {
+  if (previewTone) {
+    previewTone = null;
+    el('preview').textContent = previewLabel;
+    updateContinuousAudio();
+    return;
+  }
+  const generation = audioGeneration;
+  el('sound').checked = true;
+  try {
+    ctx ??= new AudioContext();
+    await ctx.resume();
+    if (generation !== audioGeneration || !el('sound').checked) return;
+    previewTone = el('tone').value;
+    el('preview').textContent = 'Stop preview';
+    updateContinuousAudio();
+  } catch {
+    el('acoustic').textContent = 'Browser audio unavailable';
+  }
+};
+el('tone').onchange = () => {
+  if (previewTone) {
+    previewTone = el('tone').value;
+    updateContinuousAudio();
+  }
+};
+
+for (const button of ['go', 'pause', 'stop']) {
+  el(button).addEventListener('click', () => {
+    audioPlaying = false;
+    clearDemoAudio({go:'starting replay', pause:'paused', stop:'stopped'}[button]);
+  });
+}
+el('resume').addEventListener('click', () => {
+  audioPlaying = sessionActive;
+  clearDemoAudio('waiting for replay');
+});
+ws.addEventListener('close', () => {
+  audioPlaying = false;
+  clearDemoAudio('disconnected');
+});
+ws.addEventListener('message', ({data}) => {
+  const event = JSON.parse(data);
+  if (event.type === 'start') {
+    audioPlaying = true;
+    clearDemoAudio('waiting for replay');
+  } else if (event.type === 'saved' || event.type === 'error') {
+    audioPlaying = false;
+    clearDemoAudio(event.type === 'saved' ? 'stopped' : 'replay error');
+  }
+});
+
+function followDemoState(frame) {
+  if (!audioPlaying) return;
+  const valid = frame.reason === 'eligible' || frame.reason === 'cooldown';
+  latestFrame = {
+    tone: valid && Object.hasOwn(demoHz, frame.proposal) ? frame.proposal : null,
+    time: frame.time,
+    reason: frame.reason
+  };
+  clearTimeout(audioTimer);
+  audioTimer = setTimeout(() => clearDemoAudio('replay stream idle'), 4000);
+  updateContinuousAudio();
+}
+function trace(name,x,y,i){return {name,x,y,mode:'lines',line:{width:1.4,color:colors[i%6]},connectgaps:false}}
+function plot(id,tr,title,ytitle,extra={}){Plotly.react(id,tr,{title:{text:title,font:{size:14}},paper_bgcolor:'#122335',plot_bgcolor:'#122335',font:{color:'#dcebfa',size:10},margin:{l:55,r:12,t:32,b:37},legend:{orientation:'h'},yaxis:{title:{text:ytitle},...extra},uirevision:id},{responsive:true,displayModeBar:false})}
+function draw(){
+ let e=history.at(-1);if(!e)return;
+ let w=[],p=[];e.channels.forEach((c,i)=>{if(c.raw){let x=c.raw.map((_,j)=>e.window_start+j/100);w.push(trace(names[i]+' raw',x,c.raw,2+i),trace(names[i]+' filtered',x,c.filtered,i))}
+ if(c.f)p.push(trace(names[i],c.f,c.psd,i))});
+ plot('wave',w,'Recording seconds · raw and filtered EEG','µV');plot('psd',p,'Welch spectrum · frequency (Hz)','µV²/Hz');
+ let times=history.map(z=>z.time),idx=el('pick').selectedIndex,rel=!el('units').selectedIndex;
+ let tr=['delta','theta','alpha','sigma','beta','gamma'].map((b,i)=>trace(b,times,history.map(z=>{let v=z.channels[idx][rel?'relative':'absolute']?.[b];return v==null?null:v*(rel?100:1)}),i));
+ if(rel)for(const [i,b] of ['delta','sigma'].entries()){let t=trace(b+' threshold',times,history.map(z=>{let v=z.channels[idx][b+'_threshold'];return v==null?null:v*100}),i);t.line.dash='dot';tr.push(t)}
+ plot('trend',tr,'Recent recording time (s)',rel?'%':'µV²');
+ const events=history.filter(z=>z.cue),qa=history.filter(z=>z.channels.some(c=>c.quality!=='ok'));
+ let stages=['4','3','2','1','R','W'],stage=times.map(t=>stages.indexOf(ref.find(a=>a[0]<=t-0.001&&t-0.001<a[1])?.[2]));
+ let tl=trace('Expert stage',times,stage.map(v=>v<0?null:v),0);tl.line.shape='hv';
+ const markers=(n,x,y,txt)=>({name:n,x,y,text:txt,mode:'markers',type:'scatter'});
+ plot('timeline',[tl,markers('Cue',events.map(z=>z.time),events.map(()=>6),events.map(z=>z.cue)),markers('Quality',qa.map(z=>z.time),qa.map(()=>7),qa.map(z=>z.reason)),markers('Detector',times,times.map(()=>8),history.map(z=>z.channels.map(c=>c.state).join(' / ')))],'Reference and event timeline · recording seconds','',{tickvals:[0,1,2,3,4,5,6,7,8],ticktext:[...stages,'Cue','Quality','Detector']});
+}
+el('pick').onchange=el('units').onchange=draw;
+ws.onmessage=({data})=>{const e=JSON.parse(data);
+ if(e.type==='error'){el('status').textContent=e.text;return}
+ if(e.type==='start'){history=[];ref=e.reference;sid=e.id;speed=e.speed;cooldown=e.cooldown;sessionActive=true;el('status').textContent='Playing · '+speed+'×';return}
+ if(e.type==='saved'){sessionActive=false;el('status').textContent='Session saved';el('links').replaceChildren();for(const k of ['csv','json']){let a=document.createElement('a');a.href='/export/'+e.id+'/'+k;a.textContent='Download '+k.toUpperCase();el('links').append(a)}el('summary').textContent=JSON.stringify(e.summary,null,2);draw();return}
+ history.push(e);if(history.length>120)history.shift();
+ followDemoState(e);
+ el('clock').textContent=e.recorded_at+' · '+e.time+' s · 100 Hz · '+fmt(e.processing_ms)+' ms processing';
+ el('info').textContent=e.channels.map((c,i)=>names[i]+': '+c.state+' | quality '+c.quality+' | score '+fmt(c.score,0)+' / 100 | '+(c.context??'collecting baseline')+' | baseline '+c.baseline_count+' | Δ decrease, β/γ increase (%) '+(c.changes??[]).map(v=>fmt(v*100,0)).join(', ')).join('   •   ');
+ el('decision').textContent='Cue: '+(e.cue??'none')+' | '+e.reason+' | agreement '+e.agreement+' | cooldown '+e.cooldown+' s';
+ if(e.cue){el('wear').textContent='Simulated pulse · '+e.time+' s';el('wear').className='on';setTimeout(()=>{el('wear').className='';el('wear').textContent='Wearable simulation idle'},800)}
+ if(performance.now()-drawn>350){drawn=performance.now();draw()}
+};
+async function validation(){const data=await(await fetch('/validation')).json();const panel=el('metrics');panel.replaceChildren();
+if(data.length){const table=document.createElement('table');const heading=table.insertRow();
+for(const h of ['Split / variant','TN','FP','FN','TP','Accuracy','Precision','Recall','F1','Coverage'])heading.appendChild(document.createElement('th')).textContent=h;
+for(const doc of data)for(const [v,m] of Object.entries(doc.pooled)){
+const matrix=m.confusion_matrix??[[null,null],[null,null]], row=table.insertRow();
+for(const value of [doc.split+(doc.prefix_seconds?' (prefix)':'')+' / '+v,...matrix.flat(),...['accuracy','precision','recall','F1','coverage'].map(k=>fmt(m[k]))])row.insertCell().textContent=value??'—';
+}panel.append(table)}
+el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the evaluation command to populate this panel.'}el('refresh').onclick=validation;validation();
+</script>
+<script>
+(() => {
+  const overview = document.getElementById('expert-overview');
+  const eegSection = document.getElementById('clock').closest('section');
+  eegSection.after(overview);
+  const graph = document.getElementById('overviewPlot');
+  const badge = document.getElementById('expertStage');
+  const hint = document.getElementById('expertHint');
+  const stages = ['4','3','2','1','R','W'];
+  const names = ['Stage 4','Stage 3','Stage 2','Stage 1','REM','Wake'];
+  let spans = [], lastPaint = 0, ready = false, revision = 0;
+
+  const cursor = hour => ({
+    type:'line', x0:hour, x1:hour, y0:0, y1:1, yref:'paper',
+    line:{color:'#ffd17e',width:2}
+  });
+
+  async function showReference(intervals, startSecond) {
+    const version = ++revision;
+    ready = false;
+    spans = intervals;
+    const x = [], y = [];
+    let previousEnd = null;
+    for (const [start,end,label] of spans) {
+      const level = stages.indexOf(label);
+      if (level < 0 || end <= start) continue;
+      if (previousEnd !== null && Math.abs(start - previousEnd) > 0.001) {
+        x.push(null); y.push(null);
+      }
+      x.push(start/3600,end/3600); y.push(level,level);
+      previousEnd = end;
+    }
+    if (!x.length) {
+      Plotly.purge(graph);
+      badge.textContent = 'No scored stages available';
+      return;
+    }
+    await Plotly.react(graph,[{
+      x,y,mode:'lines',connectgaps:false,
+      line:{color:'#73ddc7',width:2,shape:'hv'},
+      hovertemplate:'%{x:.2f} hours<extra>Expert reference</extra>'
+    }],{
+      paper_bgcolor:'#10202e',plot_bgcolor:'#10202e',
+      font:{color:'#d7e6ef',size:11},showlegend:false,
+      margin:{l:66,r:18,t:8,b:48},
+      xaxis:{title:{text:'Hours from EEG start'},gridcolor:'#263b4a'},
+      yaxis:{tickmode:'array',tickvals:[0,1,2,3,4,5],ticktext:names,
+             range:[-.35,5.35],gridcolor:'#263b4a'},
+      shapes:[cursor(startSecond/3600)]
+    },{responsive:true,displayModeBar:false});
+    if (version === revision) ready = true;
+  }
+
+  // Listen to the existing playback connection; the detector uses no new inputs.
+  ws.addEventListener('message', event => {
+    const msg = JSON.parse(event.data);
+    if (msg.type === 'start') {
+      lastPaint = 0;
+      badge.textContent = 'Loading expert stages?';
+      hint.textContent = 'Expert-scored reference ? Yellow line = playback position ? Gaps = unscored or omitted intervals';
+      showReference(msg.reference || [],Number(document.getElementById('start').value))
+        .catch(() => { badge.textContent = 'Reference plot could not load'; });
+    } else if (msg.type === 'frame') {
+      const t = msg.time;
+      const stage = spans.find(a => a[0] <= t-0.001 && t-0.001 < a[1]);
+      const index = stage ? stages.indexOf(stage[2]) : -1;
+      badge.textContent = (index >= 0 ? names[index] : 'Unscored') + ' at ' + t + ' s';
+      if (ready && performance.now()-lastPaint > 750) {
+        lastPaint = performance.now();
+        Plotly.relayout(graph,{shapes:[cursor(t/3600)]});
+      }
+    }
+  });
+})();
+</script>
+<script>(() => {
+  const el = id => document.getElementById(id);
+  const comparison = el('sl-compare');
+  const eeg = el('clock').closest('section');
+  eeg.after(comparison);
+  const old = el('expert-overview');
+  if (old) {
+    const details = document.createElement('details');
+    const title = document.createElement('summary');
+    title.textContent = 'Full-record expert hypnogram';
+    details.append(title);
+    comparison.after(details);
+    details.append(old);
+    details.ontoggle = () => {if(details.open && el('overviewPlot')?.data) Plotly.Plots.resize(el('overviewPlot'))};
+  }
+  const labels = ['4','3','2','1','R','W'];
+  const stageNames = ['Stage 4','Stage 3','Stage 2','Stage 1','REM','Wake'];
+  const names = ['Other','N3 proxy'];
+  let refs=[], epochs=[], votes=[], origin=null, previous=null, width=5, strict=true;
+  let lastDraw=0;
+  function decide(votes,width) {
+    if (votes.length < Math.ceil((31-width)/2)) return null;
+    return Number(votes.filter(Boolean).length * 2 > votes.length);
+  }
+  function stageDuring(a,b) {
+    const r=refs.find(s=>s[0]<=a && s[1]>=b);
+    return r && labels.includes(r[2]) ? r[2] : null;
+  }
+  const channelNames=['Fpz–Cz','Pz–Oz'];
+  const ink=['#89b7ff','#ffb787'];
+  let samples=[], currentBout=null, delayState=[], annotation='', lastT=null, lastFlags=[null,null];
+  function resetTracks(){
+    samples=[];currentBout=null;delayState=[];annotation='Waiting for an expert N3 onset in this replay.';
+    lastT=null;lastFlags=[null,null];el('sl-delay').textContent=annotation;
+  }
+  function onsetList(spans){
+    const bouts=[];
+    let prev=null;
+    for(const [a,b,s] of spans){
+      if(s==='3'||s==='4'){
+        const tail=bouts.at(-1);
+        if(tail && tail.end===a)tail.end=b;
+        else bouts.push({start:a,end:b,known:!!prev && prev[1]===a && ['W','R','1','2'].includes(prev[2])});
+      }
+      prev=[a,b,s];
+    }
+    return bouts;
+  }
+  let bouts=[];
+  function observe(m){
+    const t=m.time;
+    const flags=m.channels.map(c=>c.quality==='ok' && Number.isFinite(c.relative?.delta) && Number.isFinite(c.delta_threshold)
+      ? Number(c.relative.delta>=c.delta_threshold):null);
+    samples.push([t,...flags]); if(samples.length>312)samples.shift();
+    // Decisions use a trailing window ending at t. The frame at the onset is the pre-onset baseline.
+    const bout=bouts.find(b=>b.start<t && t<=b.end);
+    if(bout && currentBout!==bout){
+      currentBout=bout;
+      delayState=flags.map((_,i)=>({label:!bout.known || lastT!==bout.start?'onset not observed':
+        lastFlags[i]===1?'already high at onset':lastFlags[i]===null?'insufficient coverage':'waiting',hit:null}));
+    }
+    if(currentBout){
+      delayState.forEach((s,i)=>{
+        if(s.label!=='waiting')return;
+        if(t>currentBout.end){s.label='no crossing in episode';return}
+        if(lastT!==t-1 || flags[i]===null){s.label='insufficient coverage';return}
+        if(flags[i]===1){s.hit=t;s.label='+'+(t-currentBout.start)+' s'}
+      });
+      annotation='Expert N3 onset '+currentBout.start+' s   |   '+delayState.map((s,i)=>channelNames[i]+': '+s.label).join('   |   ');
+      if(delayState.every(s=>s.hit!==null)){
+        const d=delayState[1].hit-delayState[0].hit;
+        annotation+='   |   '+(d===0?'Both crossed together':channelNames[d>0?1:0]+' crossed '+Math.abs(d)+' s later');
+      }
+      el('sl-delay').textContent=annotation;
+    }
+    lastT=t;lastFlags=flags;
+  }
+  function draw(t){
+    const hi=Math.max(origin+120,Math.ceil(t/30)*30),lo=Math.max(origin,hi-300);
+    const line=(name,x,y,axis,color,hover)=>({name,x,y,yaxis:axis,type:'scatter',mode:'lines',
+      connectgaps:false,line:{shape:'hv',color,width:2.6},hovertemplate:hover});
+    const x=[],y=[],text=[];
+    let prev=null;
+    for(const [a,b,s] of refs){
+      const n=labels.indexOf(s);if(n<0||b<=lo||a>=hi)continue;
+      if(prev!==null && prev!==a){x.push(null);y.push(null);text.push(null)}
+      x.push(Math.max(a,lo),Math.min(b,hi));y.push(n,n);text.push(stageNames[n],stageNames[n]);prev=b;
+    }
+    const expert=line('Expert stage',x,y,'y','#72dac6','%{x} s · %{text}<extra></extra>');expert.text=text;
+    const traces=[expert];
+    for(let i=0;i<2;i++){
+      const tr=line(channelNames[i],samples.map(v=>v[0]),samples.map(v=>v[i+1]),'y'+(2+i),ink[i],'%{x} s · %{text}<extra>%{fullData.name}</extra>');
+      tr.text=samples.map(v=>['Below threshold','Delta-rich'][v[i+1]]??'Unavailable');traces.push(tr);
+      const hit=delayState[i]?.hit;
+      if(hit!=null && hit>=lo)traces.push({x:[hit],y:[1],yaxis:'y'+(i+2),mode:'markers+text',text:[delayState[i].label],
+        textposition:'top center',textfont:{color:ink[i]},marker:{color:ink[i],size:9},showlegend:false,hoverinfo:'skip'});
+    }
+    const decisions=epochs.filter(e=>e[1]>=lo && e[2]!==null);
+    traces.push({name:'30 s decision',x:decisions.map(e=>e[1]),y:decisions.map(e=>e[2]),yaxis:'y4',mode:'markers',
+      text:decisions.map(e=>e[2]?'N3 proxy':'Other'),marker:{symbol:'diamond',size:9,color:'#ceadff'},
+      hovertemplate:'Decision available at %{x} s · %{text}<extra></extra>'});
+    const shapes=[{type:'line',xref:'x',yref:'paper',x0:t,x1:t,y0:0,y1:1,line:{color:'#ffcf72',width:1}}];
+    for(const b of bouts)if(b.known && b.start>=lo && b.start<=Math.min(t,hi))shapes.push({
+      type:'line',xref:'x',yref:'paper',x0:b.start,x1:b.start,y0:0,y1:1,line:{color:'#72dac6',dash:'dot',width:2}});
+    const axis=(domain,vals,labels,range)=>({domain,tickvals:vals,ticktext:labels,range,fixedrange:true,gridcolor:'#263d50',zeroline:false});
+    Plotly.react('sl-combined',traces,{height:480,paper_bgcolor:'#10202e',plot_bgcolor:'#10202e',
+      font:{color:'#d7e7ef',size:11},margin:{l:118,r:22,t:36,b:52},legend:{orientation:'h',y:1.12},
+      xaxis:{range:[lo,hi],anchor:'y4',title:{text:'Recording time (seconds)'},fixedrange:true,gridcolor:'#263d50'},
+      yaxis:axis([.61,1],[0,1,2,3,4,5],stageNames,[-.3,5.35]),
+      yaxis2:axis([.39,.55],[0,1],['Fpz–Cz below','Fpz–Cz high'],[-.3,1.6]),
+      yaxis3:axis([.18,.34],[0,1],['Pz–Oz below','Pz–Oz high'],[-.3,1.6]),
+      yaxis4:axis([0,.12],[0,1],['Other','N3 proxy'],[-.4,1.4]),shapes},{responsive:true,displayModeBar:false});
+  }
+  ws.addEventListener('message', event=>{
+    const m=JSON.parse(event.data);
+    if(m.type==='start'){
+      refs=m.reference||[]; epochs=[]; votes=[]; origin=null; previous=null;
+      width=5; strict=el('strict').checked;lastDraw=0;
+      el('sl-match').textContent='Collecting the first complete 30-second epoch…';
+      bouts=onsetList(refs);resetTracks();Plotly.purge('sl-combined');
+      return;
+    }
+    if(m.type!=='frame')return;
+    observe(m);
+    const t=m.time, left=Math.floor((t-1)/30)*30;
+    if(origin===null)origin=t-1;
+    if(previous!==left){votes=[];previous=left}
+    const ch=m.channels;
+    if(ch.every(c=>c.relative && Number.isFinite(c.delta_threshold) && c.quality==='ok')){
+      width=t-m.window_start;
+      if(m.window_start>=left){
+        const flags=ch.map(c=>c.relative.delta>=c.delta_threshold);
+        votes.push(strict?flags.every(Boolean):flags.some(Boolean));
+      }
+    }
+    if(t%30===0){
+      const result=left>=origin?decide(votes,width):null;
+      epochs.push([left,t,result]);
+      if(epochs.length>12)epochs.shift();
+      const stage=stageDuring(left,t);
+      const expert=stage===null?'unscored or mixed':stageNames[labels.indexOf(stage)];
+      const outcome=result===null?'insufficient coverage':names[result];
+      const check=result===null || stage===null?'unassessed':result===Number(['3','4'].includes(stage))?'agree':'disagree';
+      el('sl-match').textContent=left+'–'+t+' s  |  Expert: '+expert+'  |  SomniLoop: '+outcome+'  |  '+check;
+    }
+    if(!lastDraw || t%30===0 || performance.now()-lastDraw>=900){draw(t); lastDraw=performance.now()}
+  });
+})();
+</script><section id="sl-native-panel" style="border:1px solid #385565;border-radius:12px;padding:18px;background:#10212f">
+<h2>SomniLoop sleep stage</h2>
+<strong id="sl-native-label" style="font-size:2.2em;color:#ffbd78">Awaiting playback</strong>
+<p id="sl-native-caption">Every completed 30-second EEG epoch receives a five-stage estimate when signal is usable.</p>
+<div id="sl-native-plot" style="height:270px"></div></section>
+<script>
+(()=>{
+ const by=id=>document.getElementById(id), panel=by('sl-native-panel');
+ by('go').closest('section').after(panel);
+ const old=by('sl-compare');
+ if(old){const details=document.createElement('details'),summary=document.createElement('summary');
+ summary.textContent='Delta-threshold and N3 cue diagnostics';details.append(summary);old.before(details);details.append(old);
+ details.ontoggle=()=>{const p=by('sl-combined');if(details.open&&p?.data)Plotly.Plots.resize(p)}}
+ const stages=['N3','N2','N1','REM','Awake'],map={'1':'N1','2':'N2','3':'N3','4':'N3','W':'Awake','R':'REM'};
+ let ref=[],rows=[],end=null;
+ function line(spans,name,color,dash){
+   let x=[],y=[],last=null;
+   for(const [a,b,v] of spans){if(!stages.includes(v))continue;
+     if(last!==null && a!==last){x.push(null);y.push(null)}
+     x.push(a,b);y.push(stages.indexOf(v),stages.indexOf(v));last=b}
+   return {name,x,y,mode:'lines',line:{shape:'hv',color,dash,width:dash==='solid'?5:2.5},connectgaps:false};
+ }
+ ws.addEventListener('message', ev=>{
+  const m=JSON.parse(ev.data);
+  if(m.type==='start'){ref=m.reference||[];rows=[];end=null;Plotly.purge('sl-native-plot');
+    by('sl-native-label').textContent='Collecting EEG';by('sl-native-caption').textContent='Waiting for a complete, recording-aligned 30-second epoch.';return}
+  if(m.type!=='frame'||!m.sleep_stage)return;
+  const s=m.sleep_stage;
+  by('sl-native-label').textContent=s.label||s.status;
+  if(s.end==null||end===s.end)return;
+  end=s.end;rows.push([s.start,s.end,s.label]);if(rows.length>30)rows.shift();
+  const a=rows[0][0],b=end;
+  const ann=ref.find(([l,r])=>l<=s.start&&r>=s.end),expert=ann&&map[ann[2]];
+  by('sl-native-caption').textContent='Latest completed epoch: '+s.start+'–'+s.end+' s | Expert: '+(expert||'unscored or mixed')+
+     (expert&&s.label?' | '+(s.label===expert?'Agree':'Disagree'):'');
+  const refs=ref.filter(([l,r])=>l<b&&r>a).map(([l,r,v])=>[Math.max(l,a),Math.min(r,b),map[v]]);
+  Plotly.react('sl-native-plot',[line(refs,'Expert','#72ddc5','solid'),line(rows,'SomniLoop prediction','#ffb675','dash')],{
+    paper_bgcolor:'#10212f',plot_bgcolor:'#10212f',font:{color:'#d7e8ed'},margin:{l:60,r:15,t:14,b:50},
+    legend:{orientation:'h'},xaxis:{range:[a,b],title:{text:'Recording seconds'}},yaxis:{range:[-.35,4.35],tickvals:[0,1,2,3,4],ticktext:stages}
+  },{responsive:true,displayModeBar:false})
+ });
+})();
+</script>
+</html>

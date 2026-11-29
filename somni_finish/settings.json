@@ -1,0 +1,1 @@
+{"step":1,"window":5,"segment":2,"warmup":2,"calibration":20,"history":60,"cooldown":30,"strict":true,"adaptive":true,"screen":true,"amplitude_uv":200,"flat_uv":0.5,"jump_uv":100,"eog_uv":200,"emg_ratio":4,"delta_factor":1.2,"sigma_factor":1.5,"delta_drop":0.30,"beta_rise":0.50,"gamma_rise":0.30,"weights":[40,40,20],"persistence":3}
