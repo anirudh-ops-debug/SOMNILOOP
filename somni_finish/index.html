@@ -458,7 +458,7 @@ el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the ev
 <h2>Predicted sleep stage</h2>
 <strong id="sl-native-label" style="font-size:2.2em;color:#ffbd78">Awaiting playback</strong>
 <p id="sl-native-caption">Every completed 30-second EEG epoch receives a five-stage estimate when signal is usable.</p>
-<div id="sl-native-plot" style="height:270px"></div></section>
+<div id="sl-native-plot" hidden style="height:270px"></div></section>
 <script>
 (()=>{
  const by=id=>document.getElementById(id), panel=by('sl-native-panel');
@@ -468,7 +468,7 @@ el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the ev
  summary.textContent='Delta-threshold and N3 cue diagnostics';details.append(summary);old.before(details);details.append(old);
  details.ontoggle=()=>{const p=by('sl-combined');if(details.open&&p?.data)Plotly.Plots.resize(p)}}
  const stages=['N3','N2','N1','REM','Awake'],map={'1':'N1','2':'N2','3':'N3','4':'N3','W':'Awake','R':'REM'};
- let ref=[],rows=[],end=null;
+ let ref=[],rows=[],end=null,firstEpochEnd=null;
  function line(spans,name,color,dash){
    let x=[],y=[],last=null;
    for(const [a,b,v] of spans){if(!stages.includes(v))continue;
@@ -478,12 +478,23 @@ el('validation').textContent=data.length?JSON.stringify(data,null,2):'Run the ev
  }
  ws.addEventListener('message', ev=>{
   const m=JSON.parse(ev.data);
-  if(m.type==='start'){ref=m.reference||[];rows=[];end=null;Plotly.purge('sl-native-plot');
+  if(m.type==='start'){ref=m.reference||[];rows=[];end=null;firstEpochEnd=null;Plotly.purge('sl-native-plot');by('sl-native-plot').hidden=true;
     by('sl-native-label').textContent='Collecting EEG';by('sl-native-caption').textContent='Waiting for a complete, recording-aligned 30-second epoch.';return}
   if(m.type!=='frame'||!m.sleep_stage)return;
   const s=m.sleep_stage;
   by('sl-native-label').textContent=s.label||s.status;
-  if(s.end==null||end===s.end)return;
+  if(s.end==null){
+    if(s.status==='Model needs training'){
+      by('sl-native-caption').textContent='Train the five-stage model to enable predictions.';
+    }else{
+      if(firstEpochEnd===null)firstEpochEnd=Math.ceil((m.time-1)/30)*30+30;
+      const remaining=firstEpochEnd-m.time;
+      by('sl-native-caption').textContent=remaining+' recording seconds until the first estimate. The comparison graph appears then.';
+    }
+    return;
+  }
+  if(end===s.end)return;
+  by('sl-native-plot').hidden=false;
   end=s.end;rows.push([s.start,s.end,s.label]);if(rows.length>30)rows.shift();
   const a=rows[0][0],b=end;
   const ann=ref.find(([l,r])=>l<=s.start&&r>=s.end),expert=ann&&map[ann[2]];
