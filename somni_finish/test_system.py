@@ -91,7 +91,19 @@ class Engineering(unittest.TestCase):
                 self.assertEqual(ws.receive_json()["type"],"start")
                 self.assertEqual(ws.receive_json()["time"],11)
                 ws.send_json(dict(cmd="stop"))
-                self.assertEqual(ws.receive_json()["type"],"saved")
+                for _ in range(20):
+                    message = ws.receive_json()
+                    if message["type"] == "saved":
+                        break
+                    self.assertEqual(message["type"], "frame")
+                else:
+                    self.fail("Stop acknowledgement not received")
+
+                folder = Path(d) / message["id"]
+                self.assertTrue((folder / "session.json").is_file())
+                self.assertTrue((folder / "session.csv").is_file())
+                self.assertGreaterEqual(message["summary"]["updates"], 1)
+                self.assertLess(message["summary"]["updates"], 190)
 
 @unittest.skipUnless((ROOT/"config.json").is_file(),"Local genuine recording required")
 class LocalEDF(unittest.TestCase):
