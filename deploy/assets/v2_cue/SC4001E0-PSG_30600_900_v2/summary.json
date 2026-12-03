@@ -1,0 +1,160 @@
+{
+  "recording": "SC4001E0-PSG.edf",
+  "start": 30600,
+  "processed_seconds": 900,
+  "model": {
+    "version": "v2",
+    "path": "v2_staging/selected.joblib",
+    "sha256": "a697ca4e4a4b762f8b156c06be7c8884da30357b46c1c0330f8b9e344fd00dc9"
+  },
+  "policy": {
+    "score_cutoff": 0.65,
+    "max_stage_age_s": 29,
+    "post_spindle_s": 3.0,
+    "opportunity_expiry_s": 8.0,
+    "cooldown_s": 30
+  },
+  "micro": {
+    "fs": 100,
+    "warmup": 2,
+    "calibration": 20,
+    "history": 60,
+    "sigma_floor_uv": 4.0,
+    "sigma_factor": 1.6,
+    "sigma_mad": 3.0,
+    "spindle_min_s": 0.5,
+    "spindle_max_s": 2.0,
+    "slow_min_s": 0.8,
+    "slow_max_s": 2.0,
+    "slow_negative_uv": 15.0,
+    "slow_peak_to_peak_uv": 40.0,
+    "amplitude_uv": 200.0,
+    "flat_uv": 0.5,
+    "jump_uv": 100.0
+  },
+  "legacy_settings": {
+    "step": 1,
+    "window": 5,
+    "segment": 2,
+    "warmup": 2,
+    "calibration": 20,
+    "history": 60,
+    "cooldown": 30,
+    "strict": true,
+    "adaptive": true,
+    "screen": true,
+    "amplitude_uv": 200,
+    "flat_uv": 0.5,
+    "jump_uv": 100,
+    "eog_uv": 200,
+    "emg_ratio": 4,
+    "delta_factor": 1.2,
+    "sigma_factor": 1.5,
+    "delta_drop": 0.3,
+    "beta_rise": 0.5,
+    "gamma_rise": 0.3,
+    "weights": [
+      40,
+      40,
+      20
+    ],
+    "persistence": 3
+  },
+  "expert_stage_seconds": {
+    "Awake": 30,
+    "N1": 120,
+    "N2": 420,
+    "N3": 330
+  },
+  "disturbance_updates": {
+    "no_candidate": 899,
+    "candidate_monitor_only": 1
+  },
+  "modes": {
+    "legacy": {
+      "counts": {
+        "all_cues": 27,
+        "cue_sigma": 0,
+        "cue_delta": 27,
+        "cue_calming": 0,
+        "memory_demo_cues": 27,
+        "scored_memory_cues": 27,
+        "outside_proposed_stage_policy": 16,
+        "unscored_memory_cues": 0
+      },
+      "reasons": {
+        "quality": 6,
+        "calibrating": 20,
+        "eligible": 27,
+        "cooldown": 491,
+        "channel disagreement": 254,
+        "no trigger": 93,
+        "uncertain": 9
+      }
+    },
+    "event_only": {
+      "counts": {
+        "all_cues": 24,
+        "cue_sigma": 13,
+        "cue_delta": 11,
+        "cue_calming": 0,
+        "memory_demo_cues": 24,
+        "scored_memory_cues": 24,
+        "outside_proposed_stage_policy": 5,
+        "unscored_memory_cues": 0
+      },
+      "reasons": {
+        "quality_or_calibration": 22,
+        "no_candidate": 636,
+        "eligible": 24,
+        "cooldown": 218
+      }
+    },
+    "stage_gate": {
+      "counts": {
+        "all_cues": 12,
+        "cue_sigma": 6,
+        "cue_delta": 6,
+        "cue_calming": 0,
+        "memory_demo_cues": 12,
+        "scored_memory_cues": 12,
+        "outside_proposed_stage_policy": 0,
+        "unscored_memory_cues": 0
+      },
+      "reasons": {
+        "quality_or_calibration": 22,
+        "no_candidate": 636,
+        "stage_score_below_cutoff": 84,
+        "stage_not_eligible": 6,
+        "eligible": 12,
+        "cooldown": 140
+      }
+    },
+    "full": {
+      "counts": {
+        "all_cues": 11,
+        "cue_sigma": 8,
+        "cue_delta": 3,
+        "cue_calming": 0,
+        "memory_demo_cues": 11,
+        "scored_memory_cues": 11,
+        "outside_proposed_stage_policy": 0,
+        "unscored_memory_cues": 0
+      },
+      "reasons": {
+        "quality_or_calibration": 22,
+        "no_candidate": 612,
+        "stage_score_below_cutoff": 84,
+        "stage_not_eligible": 5,
+        "post_spindle_wait": 39,
+        "eligible": 11,
+        "cooldown": 127
+      }
+    }
+  },
+  "joint_processing_ms": {
+    "mean": 10.784056444390444,
+    "p95": 18.60844499678932
+  },
+  "limitation": "Development replay only. Candidate events not independently annotated. Stage scores uncalibrated. Stage-policy agreement is not clinical accuracy. Delay measured from filtered candidate end, not a verified spindle refractory period. No audio, intervention or phase-targeting in this scan. Joint latency includes all four policies, not browser or speaker latency."
+}

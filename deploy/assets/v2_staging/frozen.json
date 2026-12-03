@@ -1,0 +1,8 @@
+{
+  "selected": "RandomForest",
+  "model_sha256": "a697ca4e4a4b762f8b156c06be7c8884da30357b46c1c0330f8b9e344fd00dc9",
+  "baseline_sha256": "8b1e0e7183eabd334aaee20ca675d4239d116d8688c33a97eab3ed192266b7ed",
+  "split_sha256": "f30de7fcc1eac49fdfa96df4f975c9c57408987d5d451bb9dbe0e65ca37cb70a",
+  "validation_sha256": "63bad2d97b71fc36e7ec12eb7fe37245aac2b0232126470f6ce82277e81e7aca",
+  "experiment_code_sha256": "004546f3d5d4817716924e5aac1d00f4e6cca539e27d62e59454161ccd2be9c8"
+}
