@@ -1,5 +1,6 @@
 """Small password-gated hosted demo; no patient uploads or clinical use."""
-import os, hmac, hashlib, base64, binascii
+import os, hmac, hashlib, base64, binascii, logging
+log=logging.getLogger('uvicorn.error')
 from http.cookies import SimpleCookie
 from somni_finish.research_server import app as upstream
 PASSWORD=os.environ.get('DEMO_PASSWORD','')
@@ -22,11 +23,22 @@ async def app(scope,receive,send):
     valid=bool(cookie and hmac.compare_digest(cookie.value,TOKEN))
     if kind=='websocket':
         host=headers.get(b'host',b''); origin=headers.get(b'origin',b'')
-        if not valid or origin!=b'https://'+host or path!='/research/ws' or active>=1:
+        if not valid or origin!=b'https://'+host or path!='/research/ws':
+            log.warning('SomniLoop WS denied: authenticated=%s origin_matches=%s path_matches=%s',valid,origin==b'https://'+host,path=='/research/ws')
             await send({'type':'websocket.close','code':1008}); return
+        if active>=1:
+            log.info('SomniLoop WS busy: another connection is active')
+            event=await receive()
+            if event['type']=='websocket.connect':
+                await send({'type':'websocket.accept'})
+                await send({'type':'websocket.close','code':1013})
+            return
         active+=1
+        log.info('SomniLoop WS connected')
         try: return await upstream(scope,receive,send)
-        finally: active-=1
+        finally:
+            active-=1
+            log.info('SomniLoop WS released')
     if not valid:
         auth=headers.get(b'authorization',b'')
         try:
