@@ -1,12 +1,13 @@
 """Small password-gated hosted demo; no patient uploads or clinical use."""
-import os, hmac, hashlib, base64, binascii, logging
+import os, hmac, hashlib, base64, binascii, logging, asyncio
 log=logging.getLogger('uvicorn.error')
 from http.cookies import SimpleCookie
 from somni_finish.research_server import app as upstream
 PASSWORD=os.environ.get('DEMO_PASSWORD','')
 if len(PASSWORD)<16: raise RuntimeError('Set DEMO_PASSWORD to a private password of at least 16 characters.')
 TOKEN=hmac.new(PASSWORD.encode(),b'somniloop-demo-cookie-v1',hashlib.sha256).hexdigest()
-active=0
+active=None
+handoff=asyncio.Lock()
 async def app(scope,receive,send):
     global active
     kind=scope['type']; path=scope.get('path','')
@@ -26,18 +27,36 @@ async def app(scope,receive,send):
         if not valid or origin!=b'https://'+host or path!='/research/ws':
             log.warning('SomniLoop WS denied: authenticated=%s origin_matches=%s path_matches=%s',valid,origin==b'https://'+host,path=='/research/ws')
             await send({'type':'websocket.close','code':1008}); return
-        if active>=1:
-            log.info('SomniLoop WS busy: another connection is active')
-            event=await receive()
-            if event['type']=='websocket.connect':
-                await send({'type':'websocket.accept'})
-                await send({'type':'websocket.close','code':1013})
-            return
-        active+=1
+        # Only one replay worker. A newly authenticated tab takes ownership.
+        # Wait for the old worker's session cleanup before starting a new one.
+        async with handoff:
+            if active is not None:
+                previous=active
+                previous['superseded']=True
+                previous['task'].cancel()
+                await asyncio.gather(previous['task'],return_exceptions=True)
+                log.info('SomniLoop WS previous worker cleaned up')
+            owner={'superseded':False,'task':None,'accepted':False}
+            async def tracked_send(message):
+                await send(message)
+                if message['type']=='websocket.accept':
+                    owner['accepted']=True
+            owner['task']=asyncio.create_task(upstream(scope,receive,tracked_send))
+            active=owner
         log.info('SomniLoop WS connected')
-        try: return await upstream(scope,receive,send)
+        try:
+            return await owner['task']
+        except asyncio.CancelledError:
+            if not owner['superseded']:
+                raise
+            try:
+                await send({'type':'websocket.close','code':4001})
+            except (RuntimeError,OSError):
+                pass
+            log.info('SomniLoop WS replaced by newer authenticated connection')
         finally:
-            active-=1
+            if active is owner:
+                active=None
             log.info('SomniLoop WS released')
     if not valid:
         auth=headers.get(b'authorization',b'')

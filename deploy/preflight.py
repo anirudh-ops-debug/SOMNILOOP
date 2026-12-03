@@ -64,6 +64,11 @@ def main():
             metrics=client.get('/research/metrics').json()
             require(bool(metrics['test']) and bool(metrics['cue']),'Research reports missing')
             headers={'origin':'https://testserver','cookie':'somni_demo='+cookie}
+            # An idle old browser tab must not permanently lock the replay slot.
+            with client.websocket_connect('wss://testserver/research/ws',headers=headers) as old_ws:
+                with client.websocket_connect('wss://testserver/research/ws',headers=headers) as new_ws:
+                    require(old_ws.receive().get('code')==4001,'Stale socket was not replaced')
+            print('PASS: authenticated tab handover',flush=True)
             with client.websocket_connect('wss://testserver/research/ws',headers=headers) as ws:
                 ws.send_json(dict(cmd='start',record=path.name,start=report['start'],speed=10,model='v2'))
                 start=ws.receive_json()

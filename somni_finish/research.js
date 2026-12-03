@@ -23,6 +23,7 @@ function connect(){
     const interrupted=!!active||busy;
     connected=false;running=false;busy=false;active=null;silence('Disconnected');controls();
     if(leaving)return;
+    if(ev.code===4001){status('Another SomniLoop tab took over the hosted session. Close this tab or reload to take control.',true);return;}
     if(openedAt&&Date.now()-openedAt>15000)retryCount=0;
     const delay=Math.min(30000,2000*2**Math.min(retryCount++,4));
     const reason=ev.code===1013?'Another tab or replay is using the hosted service. Close other SomniLoop tabs.':ev.code===1008?'Connection rejected. Sign in again.':hosted?'Hosted connection lost (code '+ev.code+').':'Local connection lost (code '+ev.code+'). Check that the server is running.';
