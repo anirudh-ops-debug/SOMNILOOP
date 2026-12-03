@@ -1,6 +1,6 @@
 """Render build: obtain the public demo recording and install frozen artifacts."""
 from pathlib import Path
-import hashlib, json, shutil, urllib.request
+import hashlib, json, shutil, urllib.request, subprocess, sys
 ROOT=Path(__file__).resolve().parents[1]
 BASE=ROOT/'reports/somniloop'
 DATA=ROOT/'deploy/demo-data'
@@ -24,5 +24,7 @@ def main():
     html=page.read_text(encoding='utf-8')
     notice='<footer style="padding:12px 20px;font:12px system-ui;color:inherit">Hosted research demo · one public recording · Source: <a style="color:inherit" href="https://physionet.org/content/sleep-edfx/1.0.0/" target="_blank" rel="noopener">Sleep-EDF Database Expanded, PhysioNet (ODC Attribution 1.0)</a> · Not for clinical use.</footer>'
     if 'Hosted research demo · one public recording' not in html: page.write_text(html.replace('</body>',notice+'</body>'),encoding='utf-8')
-    print('Verified demo EDF and installed model/report assets.')
+    print('Verified demo EDF and installed model/report assets.', flush=True)
+    subprocess.run([sys.executable, '-m', 'pip', 'check'], cwd=ROOT, check=True, timeout=120)
+    subprocess.run([sys.executable, '-m', 'deploy.preflight'], cwd=ROOT, check=True, timeout=300)
 if __name__=='__main__': main()

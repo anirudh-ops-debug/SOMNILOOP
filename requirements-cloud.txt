@@ -18,3 +18,5 @@ pydantic-core==2.50.5
 annotated-types==0.8.0
 websockets==17.4
 narwhals==2.29.0
+mne==1.13.2
+httpx==0.29.0

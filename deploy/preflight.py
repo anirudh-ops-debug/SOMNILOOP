@@ -1,0 +1,94 @@
+"""Build-time real-data release checks. No live clinical data or actual audio."""
+import csv, gc, hashlib, json, os, secrets, shutil
+from pathlib import Path
+from fastapi.testclient import TestClient
+from .bootstrap import BASE, ROOT, digest
+from somni_finish.data import records, config, reference
+from somni_finish.research_session import ResearchSession
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+def main():
+    import mne
+    print('MNE version:', mne.__version__, flush=True)
+    lock = json.loads((BASE/'v2_staging/frozen.json').read_text(encoding='utf-8'))
+    for rel,key in [('somniloop_five_state/model.joblib','baseline_sha256'),
+                    ('v2_staging/selected.joblib','model_sha256'),
+                    ('v2_staging/split.json','split_sha256'),
+                    ('v2_staging/validation.json','validation_sha256')]:
+        require(digest(BASE/rel)==lock[key], 'Frozen artifact hash mismatch: '+rel)
+    folder = BASE/'v2_cue/SC4001E0-PSG_30600_900_v2'
+    report = json.loads((folder/'summary.json').read_text(encoding='utf-8'))
+    with (folder/'cues.csv').open(newline='',encoding='utf-8') as f:
+        expected = [(int(r['time']),r['cue']) for r in csv.DictReader(f) if r['mode']=='full']
+    require(len(expected)==11, 'Expected 11 frozen demonstration cues')
+    path=records()[report['recording']]
+    require(bool(reference(path)), 'Expert hypnogram is empty')
+    for version,n in [('v1',30),('v2',report['processed_seconds'])]:
+        s=ResearchSession(path,report['start'],version)
+        actual=[]
+        try:
+            for _ in range(n):
+                event=s.tick()
+                require(event is not None, 'Replay ended early')
+                json.dumps(event,allow_nan=False)
+                if event['cue']: actual.append((event['time'],event['cue']))
+            require(s.t==report['start']+n, 'Replay time mismatch')
+            if version=='v2':
+                require(actual==expected, f'Cue parity mismatch: expected {expected}, actual {actual}')
+        finally:
+            s.close()
+        del s
+        gc.collect()
+        print(f'PASS: {version} actual EDF, {n} updates; {len(actual)} cues',flush=True)
+    # Isolated subprocess-only credential; never use or print the deployed password.
+    password=secrets.token_hex(24)
+    os.environ['DEMO_PASSWORD']=password
+    from .cloud_app import app
+    session_id=None
+    try:
+        with TestClient(app,base_url='https://testserver') as client:
+            require(client.get('/healthz').status_code==200,'Health endpoint failed')
+            require(client.get('/research').status_code==401,'Unauthenticated page not protected')
+            page=client.get('/research',auth=('demo',password))
+            require(page.status_code==200,'Authenticated dashboard failed')
+            cookie=page.cookies.get('somni_demo')
+            require(bool(cookie),'Authentication cookie absent')
+            for route in ('/research.css','/research.js','/plot.js'):
+                with client.stream('GET',route) as resp:
+                    require(resp.status_code==200,'Asset missing: '+route)
+            status=client.get('/research/status').json()
+            require(status['model'] and status['v1_model'] and not status['error'],'Model/dataset status failed')
+            metrics=client.get('/research/metrics').json()
+            require(bool(metrics['test']) and bool(metrics['cue']),'Research reports missing')
+            headers={'origin':'https://testserver','cookie':'somni_demo='+cookie}
+            with client.websocket_connect('wss://testserver/research/ws',headers=headers) as ws:
+                ws.send_json(dict(cmd='start',record=path.name,start=report['start'],speed=10,model='v2'))
+                start=ws.receive_json()
+                require(start.get('type')=='start',f'WebSocket start failed: {start.get("text")}')
+                session_id=start['id']
+                require(bool(start['reference']) and not start['reference_error'],'WebSocket reference failed')
+                for _ in range(30):
+                    event=ws.receive_json()
+                    require(event.get('type')=='frame','Expected replay frame')
+                require(event['time']==report['start']+30,'WebSocket replay time mismatch')
+                require(event['sleep_stage']['status']=='completed','No completed sleep stage')
+                ws.send_json(dict(cmd='stop'))
+                for _ in range(30):
+                    saved=ws.receive_json()
+                    if saved.get('type')=='saved': break
+                    require(saved.get('type')=='frame','WebSocket stop failed')
+                require(saved.get('type')=='saved','Missing saved session')
+            for kind in ('json','csv'):
+                resp=client.get(f'/export/{session_id}/{kind}')
+                require(resp.status_code==200 and bool(resp.content),'Export failed: '+kind)
+            print('PASS: authenticated dashboard, assets, reports, real WebSocket replay and exports',flush=True)
+    finally:
+        if session_id and len(session_id)==32 and all(c in '0123456789abcdef' for c in session_id):
+            shutil.rmtree(BASE/session_id,ignore_errors=True)
+    print('CLOUD PREFLIGHT PASSED: 11/11 frozen cues reproduced; both models and hosted replay verified.',flush=True)
+
+if __name__=='__main__':
+    main()

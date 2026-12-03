@@ -33,7 +33,7 @@ def main():
         print(f'{rel}: {dst.stat().st_size/1024**2:.2f} MiB')
     (ROOT/'deploy/recordings.json').write_text(json.dumps(manifest,indent=2),encoding='utf-8')
     packages=['numpy','scipy','scikit-learn','joblib','threadpoolctl','psutil','fastapi','starlette','pydantic','uvicorn','plotly','anyio','h11','click','packaging','typing-extensions','pydantic-core','annotated-types','websockets','wsproto','narwhals']
-    required=set(packages[:11]); lines=[]
+    required=set(packages[:11]); packages += ['mne','httpx']; required.update(('mne','httpx')); lines=[]
     for name in packages:
         try: lines.append(f'{name}=={version(name)}')
         except PackageNotFoundError:
