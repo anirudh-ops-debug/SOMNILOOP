@@ -1,0 +1,2 @@
+# Frozen deployment artifacts must retain their original bytes.
+deploy/assets/** -text

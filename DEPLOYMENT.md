@@ -7,3 +7,5 @@ Render native Python web service: build `python -m pip install -r requirements-c
 Data: Sleep-EDF Database Expanded, PhysioNet, https://physionet.org/content/sleep-edfx/1.0.0/ , DOI 10.13026/C2X676, Open Data Commons Attribution License v1.0.
 
 Build preflight: `bootstrap.py` now checks installed dependencies (`pip check`), EDF annotations, frozen artifact hashes, real V1/V2 replay, all 11 V2 cue timestamps, authenticated WebSocket replay, assets and exports. A failure stops the build. The test uses a subprocess-only random credential and does not alter the live password. Browser audio, actual Render runtime memory and external network access still require a live check.
+
+Frozen JSON reports are restored to their original byte representation only if an LF/CRLF conversion exactly matches the original SHA-256. Model hashes remain byte-exact. `.gitattributes` prevents future line-ending normalization of copied deployment assets.

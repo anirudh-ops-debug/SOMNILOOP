@@ -7,6 +7,24 @@ DATA=ROOT/'deploy/demo-data'
 URL='https://physionet.org/files/sleep-edfx/1.0.0/sleep-cassette/'
 def digest(p):
     with p.open('rb') as f: return hashlib.file_digest(f,'sha256').hexdigest()
+def restore_frozen_json():
+    # Git on Windows may normalize CRLF to LF. Recover only the exact frozen bytes.
+    lock=json.loads((BASE/'v2_staging/frozen.json').read_text(encoding='utf-8'))
+    for name,key in [('split.json','split_sha256'),('validation.json','validation_sha256')]:
+        path=BASE/'v2_staging'/name
+        raw=path.read_bytes()
+        expected=lock[key]
+        if hashlib.sha256(raw).hexdigest()==expected:
+            print('Verified frozen JSON: '+name,flush=True)
+            continue
+        lf=raw.replace(b'\r\n',b'\n')
+        for candidate in (lf,lf.replace(b'\n',b'\r\n')):
+            if hashlib.sha256(candidate).hexdigest()==expected:
+                path.write_bytes(candidate)
+                print('Restored exact frozen JSON bytes: '+name,flush=True)
+                break
+        else:
+            raise RuntimeError('Frozen JSON mismatch (not a line-ending conversion): '+name)
 def main():
     DATA.mkdir(parents=True,exist_ok=True)
     for name,meta in json.loads((ROOT/'deploy/recordings.json').read_text()).items():
@@ -19,6 +37,7 @@ def main():
     for p in (ROOT/'deploy/assets').rglob('*'):
         if p.is_file():
             dest=BASE/p.relative_to(ROOT/'deploy/assets'); dest.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(p,dest)
+    restore_frozen_json()
     (ROOT/'config.json').write_text(json.dumps({'recording':'deploy/demo-data/SC4001E0-PSG.edf','reference':'deploy/demo-data/SC4001EC-Hypnogram.edf'}),encoding='utf-8')
     page=ROOT/'somni_finish/research.html'
     html=page.read_text(encoding='utf-8')
