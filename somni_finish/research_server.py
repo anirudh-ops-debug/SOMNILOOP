@@ -3,7 +3,7 @@ import asyncio
 import json
 from pathlib import Path
 from fastapi import WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 try:
     from .v2_server import app
 except ModuleNotFoundError as exc:
@@ -13,6 +13,12 @@ from .data import HERE, REPORTS, records, config, settings, reference
 from .five_state import MODEL, DIR
 from .research_session import ResearchSession
 import csv
+
+@app.middleware('http')
+async def unified_home(request, call_next):
+    if request.method in ('GET', 'HEAD') and request.url.path == '/':
+        return RedirectResponse('/research', status_code=307)
+    return await call_next(request)
 
 @app.get('/research')
 def dashboard_v2():
