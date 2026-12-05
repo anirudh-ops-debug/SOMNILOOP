@@ -37,7 +37,7 @@ $('go').onclick=()=>{const start=Number($('start').value);if(!Number.isInteger(s
 for(const id of ['pause','resume','stop'])$(id).onclick=()=>{silence(id==='stop'?'Stopping and exporting':id==='pause'?'Paused':'Resuming');if(send({cmd:id})){busy=true;controls();}};
 function reset(m){totals={spindle:0,slow:0,neuro:0};sessionOrigin=m.start;lastOverview=lastMicro=null;put('livePosition',m.start+' s');put('spindleCount','0');put('slowCount','0');put('neuroCount','0');put('scoreText','Model score unavailable');$('scoreFill').style.width='0%';$('exportStats').replaceChildren();for(const id of ['quickDecision','gateAudit','eventLog','cueLog','neuroLog'])$(id).replaceChildren(textNode('p','Waiting for EEG.'));if(typeof Plotly!=='undefined')for(const id of ['overviewWave','microWave','wave','psd'])Plotly.purge(id);put('microState','Awaiting EEG');$('microEvents').replaceChildren();put('contextState','Awaiting aligned epoch');put('policyState','');put('neuroState','NeuroGuard: monitor only');frames=[];epochs=[];refs=m.reference||[];refError=m.reference_error;active=m;selected=null;following=true;running=true;busy=false;lastDraw=0;renderedEvidence=null;$('seek').disabled=true;$('follow').disabled=true;put('selected','Waiting for first frame');put('clock',m.start+' s');put('clocksub',m.record);put('pred',m.model?'Collecting':'No model');put('epoch',m.model?'Awaiting complete aligned epoch':'Train the five-stage model');put('expert','—');put('match','Awaiting completed epoch');put('cue','—');put('reason','Waiting for EEG');put('why','Waiting for EEG.');$('channelcards').replaceChildren();put('refnote',refError?'Expert annotation unavailable: '+refError:'Expert annotations loaded. The latest 300 frames are inspectable.');put('exportstatus','New session running. Stop to save.');$('links').replaceChildren();put('summary','');drawHypno();controls();status('Replaying '+m.record+' · '+m.speed+'× · '+m.fs+' Hz'+(m.model?'':' · model missing'));}
 const handleMessage=ev=>{let m;try{m=JSON.parse(ev.data);}catch(e){status('Invalid server response',true);return;}switch(m.type){case 'start':reset(m);break;case 'frame':if(!active)return;acceptFrame(m);break;case 'paused':running=false;busy=false;status('Paused · inspect any recent moment.');controls();break;case 'resumed':running=true;busy=false;status('Replay resumed.');controls();break;case 'saved':running=false;busy=false;active=null;silence('Session saved');exportLinks(m);status('Session exported. You can inspect the retained frames or start another recording.');controls();break;case 'error':running=false;busy=false;active=null;silence('Replay error');status('Replay error: '+m.text,true);controls();break;}};
-function acceptFrame(m){for(const e of m.micro?.events||[]){if(e.kind==='spindle_candidate')totals.spindle++;else if(e.kind==='slow_wave_candidate')totals.slow++;}if(m.disturbance?.status==='candidate_monitor_only')totals.neuro++;put('livePosition',m.time+' s');frames.push(m);if(frames.length>LIMIT)frames.shift();const s=m.sleep_stage;if(s?.end!=null&&epochs.at(-1)?.end!==s.end)epochs.push(s);while(epochs.length&&epochs[0].end<=frames[0].time-30)epochs.shift();if(following||selected==null)selected=m.time;else if(selected<frames[0].time)selected=frames[0].time;const scrub=$('seek');scrub.min=frames[0].time;scrub.max=m.time;scrub.value=selected;scrub.disabled=false;controls();if(m.cue&&running&&!busy&&active.speed===1&&$('sound').checked)play(m.cue,m);if(performance.now()-lastDraw>=450||m.cue||m.time%30===0||frames.length===1){render();lastDraw=performance.now();}}
+function acceptFrame(m){for(const e of m.micro?.events||[]){if(e.kind==='spindle_candidate')totals.spindle++;else if(e.kind==='slow_wave_candidate')totals.slow++;}if(m.disturbance?.status==='candidate_monitor_only')totals.neuro++;put('livePosition',m.time+' s');frames.push(m);if(frames.length>LIMIT)frames.shift();const s=m.sleep_stage;if(s?.end!=null&&epochs.at(-1)?.end!==s.end)epochs.push(s);while(epochs.length&&epochs[0].end<=frames[0].time-30)epochs.shift();if(following||selected==null)selected=m.time;else if(selected<frames[0].time)selected=frames[0].time;const scrub=$('seek');scrub.min=frames[0].time;scrub.max=m.time;scrub.value=selected;scrub.disabled=false;controls();if(m.cue&&automaticAudioAllowed())play(m.cue,m);if(performance.now()-lastDraw>=450||m.cue||m.time%30===0||frames.length===1){render();lastDraw=performance.now();}}
 function chosen(){return frames.find(f=>f.time===selected)||frames.at(-1);}
 function expertFor(s){if(!s||s.end==null)return null;return map[refs.find(([a,b])=>a<=s.start&&b>=s.end)?.[2]]||null;}
 function textNode(tag,value,cls){const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n;}
@@ -76,9 +76,55 @@ async function loadMetrics(){try{
 $('refresh').onclick=loadMetrics;
 function exportLinks(m){put('exportstatus','Export complete · session '+m.id);const root=$('links');root.replaceChildren();for(const kind of ['csv','json']){const a=document.createElement('a');a.href=`/export/${m.id}/${kind}`;a.textContent='Download '+kind.toUpperCase();root.append(a);}put('summary',JSON.stringify(m.summary,null,2));const area=$('exportStats');area.replaceChildren();for(const [k,v] of [['Recording updates',m.summary?.updates],['Eligible cues',m.summary?.cues],['Mean processing (ms)',fmt(m.summary?.mean_ms,2)],['P95 processing (ms)',fmt(m.summary?.p95_ms,2)],['Backend RSS (MB)',fmt(m.summary?.rss_mb,2)],['Candidate disturbance updates',m.summary?.candidate_disturbance_updates]]){const a=document.createElement('article');a.append(textNode('span',k),textNode('strong',v??'—'));area.append(a);}}
 function silence(label){audioToken++;clearTimeout(audioTimer);if(oscillator){try{oscillator.stop();}catch{}oscillator.disconnect();oscillator=null;}put('audioStatus',label);}
+// Research keeps the original 660 ms, 1x-only behaviour.
+// Demo playback is an explicitly labelled presentation feature, not a stimulation protocol.
+function addAudioControls(){
+ const panel=document.querySelector('.audio-panel'), root=panel.querySelector('.audio');
+ panel.querySelector('.head p').textContent='Research: brief tones at 1×. Demo: longer presentation tones; accelerated audio is optional. Recorded physiology cannot respond.';
+ function field(id,title,options){
+   const label=document.createElement('label'),select=document.createElement('select');
+   label.append(document.createTextNode(title));select.id=id;
+   for(const [value,name] of options){const option=document.createElement('option');option.value=value;option.textContent=name;select.append(option);}
+   label.append(select);root.insertBefore(label,$('preview'));return select;
+ }
+ const mode=field('audioMode','Audio mode',[['research','Research · 0.66 s'],['demo','Demo · longer tones']]);
+ const duration=field('demoDuration','Demo duration',[['1','1 second'],['2','2 seconds'],['3','3 seconds'],['4','4 seconds'],['5','5 seconds']]);duration.value='3';
+ const fastLabel=document.createElement('label'),fast=document.createElement('input');fastLabel.className='check';fast.type='checkbox';fast.id='demoFast';fastLabel.append(fast,document.createTextNode(' Allow accelerated demo audio'));root.insertBefore(fastLabel,$('preview'));
+ const replay=document.createElement('button');replay.id='replayCue';replay.type='button';replay.textContent='Replay last eligible cue';root.insertBefore(replay,$('audioStatus'));
+ $('preview').textContent='Test / preview audio';
+ const sync=()=>{const demo=mode.value==='demo';duration.disabled=!demo;fast.disabled=!demo;};
+ mode.onchange=()=>{silence('Audio mode changed');sync();if($('sound').checked)put('audioStatus',audioReadyLabel());};
+ duration.onchange=()=>silence('Demo duration changed');
+ fast.onchange=()=>silence('Accelerated audio setting changed');
+ replay.onclick=()=>{const f=[...frames].reverse().find(x=>x.cue&&tones[x.cue]);if(f)play(f.cue,null,'Replay of eligible cue at '+f.time+' s');else put('audioStatus','No eligible cue in recent frames yet. Use Test / preview audio.');};
+ sync();
+}
+function automaticAudioAllowed(){
+ return !!(active&&running&&!busy&&$('sound').checked&&(active.speed===1||($('audioMode').value==='demo'&&$('demoFast').checked)));
+}
+function audioReadyLabel(){return $('audioMode').value==='demo'?('Demo audio enabled · '+$('demoDuration').value+' s'+($('demoFast').checked?' · accelerated audio allowed':' · automatic at 1× only')):'Research audio enabled · automatic at 1× only';}
 async function unlock(){ctx??=new (window.AudioContext||window.webkitAudioContext)();await ctx.resume();}
-$('sound').onchange=async()=>{if(!$('sound').checked){silence('Audio disabled');return;}try{await unlock();put('audioStatus','Audio enabled · automatic at 1× only');}catch(e){$('sound').checked=false;put('audioStatus','Audio unavailable: '+e.message);}};
-async function play(kind,frame=null){if(!tones[kind])return;silence('Preparing '+kind);const token=audioToken;try{await unlock();if(token!==audioToken||frame&&(!$('sound').checked||!running||busy||active?.speed!==1))return;const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=tones[kind];const t=ctx.currentTime;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(Number($('volume').value)/100,t+.025);g.gain.setValueAtTime(Number($('volume').value)/100,t+.55);g.gain.linearRampToValueAtTime(0,t+.65);o.connect(g).connect(ctx.destination);oscillator=o;o.start(t);o.stop(t+.66);put('audioStatus',(frame?'Eligible cue: ':'Manual preview: ')+kind+' · '+tones[kind]+' Hz');if(frame&&active)send({cmd:'audio',id:active.id,time:frame.time,cue:kind,status:'brief tone scheduled'});o.onended=()=>{o.disconnect();g.disconnect();if(token===audioToken){oscillator=null;put('audioStatus','Tone ended');}};}catch(e){put('audioStatus','Audio unavailable: '+e.message);}}
+addAudioControls();
+$('sound').onchange=async()=>{if(!$('sound').checked){silence('Audio disabled');return;}try{await unlock();if($('sound').checked)put('audioStatus',audioReadyLabel());}catch(e){$('sound').checked=false;put('audioStatus','Audio unavailable: '+e.message);}};
+async function play(kind,frame=null,manualLabel='Manual preview'){
+ if(!tones[kind]||(frame&&!automaticAudioAllowed()))return;
+ silence('Preparing '+kind);const token=audioToken;
+ try{
+   await unlock();
+   if(token!==audioToken||(frame&&!automaticAudioAllowed()))return;
+   if(ctx.state!=='running')throw new Error('Audio context is not running; click Test / preview audio.');
+   const demo=$('audioMode').value==='demo',seconds=demo?Math.min(5,Math.max(1,Number($('demoDuration').value)||3)):.66;
+   const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime,level=Math.min(.15,Math.max(0,Number($('volume').value)/100||0));
+   o.frequency.value=tones[kind];
+   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(level,t+.025);
+   g.gain.setValueAtTime(level,t+seconds-.11);g.gain.linearRampToValueAtTime(0,t+seconds-.01);
+   o.connect(g).connect(ctx.destination);oscillator=o;
+   o.onended=()=>{o.disconnect();g.disconnect();if(token===audioToken){oscillator=null;put('audioStatus','Tone ended · '+(demo?'demo':'research')+' · '+kind+' · '+seconds+' s');}};
+   o.start(t);o.stop(t+seconds);
+   put('audioStatus',(frame?'Eligible cue: ':manualLabel+': ')+kind+' · '+tones[kind]+' Hz · '+seconds+' s · '+(demo?'DEMO':'RESEARCH')+(level===0?' · muted gain':''));
+   if(frame&&active)send({cmd:'audio',id:active.id,time:frame.time,cue:kind,status:demo?'demo tone scheduled '+seconds+'s at '+active.speed+'x':'brief tone scheduled'});
+ }catch(e){if(token===audioToken)put('audioStatus','Audio unavailable: '+e.message);}
+}
 $('preview').onclick=()=>play($('tone').value);
 window.addEventListener('pagehide',()=>{leaving=true;clearTimeout(retryTimer);silence('Page closed');socket?.close(1000);});
 window.addEventListener('pageshow',ev=>{if(ev.persisted){leaving=false;connect();}});
