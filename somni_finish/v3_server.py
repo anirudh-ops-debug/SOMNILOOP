@@ -11,6 +11,10 @@ app = FastAPI(title='SomniLoop 3.0 research lab')
 def home():
     return FileResponse(Path(__file__).with_name('v3_lab.html'))
 
+@app.get('/v3/audio.js')
+def audio_script():
+    return FileResponse(Path(__file__).with_name('v3_audio.js'), media_type='text/javascript')
+
 @app.websocket('/v3/ws')
 async def replay(ws: WebSocket):
     await ws.accept()

@@ -24,3 +24,8 @@ Proposed interfaces: device_id, sequence, monotonic timestamp, sampling rate, ch
 3. Build a mock hardware adapter and perform disconnected/invalid packet tests.
 4. Bench-test isolated acquisition and audio on a phantom or dummy load. Develop an ethics-approved protocol before any human feasibility testing.
 5. Evaluate false-positive rate, cue-induced arousals, response windows and user experience against an appropriate control condition. No PTSD diagnosis, nightmare detection or treatment claim.
+
+## Audio Studio (V3 only)
+Four original 24-second procedural loops: Stillness (piano-like), Midnight Rain (filtered noise), Weightless (pads), Quiet Horizons (bells). No external service or track downloads. Manual preview supports 10, 30, 60 or 300 seconds; local audio is decoded in-browser (20 MB / 10 min limit) and never uploaded. Local tracks play once, not looped. Synthetic 1x automatic triggers remain capped at 10 seconds; EDF is always silent during replay. All output uses gentle fades, a capped digital gain, and immediate manual stop with a short fade. Digital gain is not calibrated SPL. Audio event metadata is included in JSON; it is not evidence of actual audible delivery or clinical effect.
+
+Run pure audio synthesis checks with Node if installed: node somni_finish/test_v3_audio.cjs.
