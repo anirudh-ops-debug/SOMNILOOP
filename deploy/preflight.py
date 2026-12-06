@@ -80,6 +80,25 @@ def main():
                     require(event.get('type')=='frame','Expected replay frame')
                 require(event['time']==report['start']+30,'WebSocket replay time mismatch')
                 require(event['sleep_stage']['status']=='completed','No completed sleep stage')
+                # Change pace without rebuilding the analysis session.
+                ws.send_json(dict(cmd='speed',speed=1))
+                previous_time=event['time']
+                for _ in range(30):
+                    changed=ws.receive_json()
+                    if changed.get('type')=='speed_changed': break
+                    require(changed.get('type')=='frame','Unexpected speed response')
+                    previous_time=changed['time']
+                require(changed.get('type')=='speed_changed' and changed.get('speed')==1 and changed.get('id')==session_id,'Live speed switch failed')
+                next_frame=ws.receive_json()
+                require(next_frame.get('type')=='frame' and next_frame['time']==previous_time+1,'Speed switch interrupted EEG sequence')
+                require(next_frame['sleep_stage']['status']=='completed','Speed switch reset stage history')
+                ws.send_json(dict(cmd='speed',speed=10))
+                for _ in range(30):
+                    changed=ws.receive_json()
+                    if changed.get('type')=='speed_changed': break
+                    require(changed.get('type')=='frame','Unexpected return-speed response')
+                require(changed.get('type')=='speed_changed' and changed.get('speed')==10 and changed.get('id')==session_id,'Return to fast replay failed')
+                print('PASS: live playback speed changes preserve session and EEG sequence',flush=True)
                 ws.send_json(dict(cmd='stop'))
                 for _ in range(30):
                     saved=ws.receive_json()

@@ -118,6 +118,15 @@ async def stream_v2(ws: WebSocket):
                     'speed': speed, 'cooldown': opts['cooldown'], 'model': True, 'model_version': session.provenance['version'], 'provenance': session.provenance})
                 running = True
                 deadline = loop.time() + 1/speed
+            elif command == 'speed' and session:
+                requested = msg.get('speed')
+                if type(requested) is not int or requested not in (1, 2, 5, 10):
+                    await ws.send_json({'type': 'speed_changed', 'speed': speed, 'id': session.id, 'error': 'Invalid playback speed'})
+                    continue
+                speed = requested
+                if running:
+                    deadline = loop.time() + 1/speed
+                await ws.send_json({'type': 'speed_changed', 'speed': speed, 'id': session.id})
             elif command == 'pause' and session:
                 running = False
                 await ws.send_json({'type': 'paused'})
