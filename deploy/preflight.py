@@ -1,7 +1,8 @@
 """Build-time real-data release checks. No live clinical data or actual audio."""
-import csv, gc, hashlib, json, os, secrets, shutil
+import csv, gc, hashlib, importlib, json, os, secrets, shutil
 from pathlib import Path
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 from .bootstrap import BASE, ROOT, digest
 from somni_finish.data import records, config, reference
 from somni_finish.research_session import ResearchSession
@@ -46,7 +47,9 @@ def main():
     # Isolated subprocess-only credential; never use or print the deployed password.
     password=secrets.token_hex(24)
     os.environ['DEMO_PASSWORD']=password
-    from .cloud_app import app
+    os.environ['DEMO_PUBLIC']='false'
+    from . import cloud_app
+    app=cloud_app.app
     session_id=None
     try:
         with TestClient(app,base_url='https://testserver') as client:
@@ -112,7 +115,29 @@ def main():
     finally:
         if session_id and len(session_id)==32 and all(c in '0123456789abcdef' for c in session_id):
             shutil.rmtree(BASE/session_id,ignore_errors=True)
-    print('CLOUD PREFLIGHT PASSED: 11/11 frozen cues reproduced; both models and hosted replay verified.',flush=True)
+    # Test the public mode independently, without any credentials or auth cookie.
+    # This process is isolated from the live Render service.
+    os.environ['DEMO_PUBLIC']='true'
+    os.environ.pop('DEMO_PASSWORD',None)
+    public_app=importlib.reload(cloud_app).app
+    with TestClient(public_app,base_url='https://testserver') as client:
+        page=client.get('/research')
+        require(page.status_code==200,'Public dashboard failed')
+        require('www-authenticate' not in page.headers and 'somni_demo' not in page.cookies,'Public mode still challenges or sets auth cookie')
+        for route in ('/research.css','/research.js','/plot.js','/research/status','/research/metrics'):
+            require(client.get(route).status_code==200,'Public route failed: '+route)
+        require(client.get('/docs').status_code==404,'Public mode exposed a restricted route')
+        headers={'origin':'https://testserver'}
+        with client.websocket_connect('wss://testserver/research/ws',headers=headers) as old_ws:
+            with client.websocket_connect('wss://testserver/research/ws',headers=headers):
+                require(old_ws.receive().get('code')==4001,'Public mode did not retain single-worker handover')
+        try:
+            with client.websocket_connect('wss://testserver/research/ws',headers={'origin':'https://other.example'}):
+                raise RuntimeError('Public mode accepted cross-origin WebSocket')
+        except WebSocketDisconnect as exc:
+            require(exc.code==1008,'Unexpected cross-origin rejection code')
+        print('PASS: credential-free public dashboard and WebSocket; route and origin restrictions preserved',flush=True)
+    print('CLOUD PREFLIGHT PASSED: 11/11 frozen cues reproduced; both models and hosted replay verified in private and public modes.',flush=True)
 
 if __name__=='__main__':
     main()

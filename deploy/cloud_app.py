@@ -1,11 +1,13 @@
-"""Small password-gated hosted demo; no patient uploads or clinical use."""
+"""Small hosted research demo with optional password gating; no patient uploads or clinical use."""
 import os, hmac, hashlib, base64, binascii, logging, asyncio
 log=logging.getLogger('uvicorn.error')
 from http.cookies import SimpleCookie
 from somni_finish.research_server import app as upstream
+# Public access is opt-in; a missing password alone never disables protection.
+PUBLIC=os.environ.get('DEMO_PUBLIC','').strip().lower()=='true'
 PASSWORD=os.environ.get('DEMO_PASSWORD','')
-if len(PASSWORD)<16: raise RuntimeError('Set DEMO_PASSWORD to a private password of at least 16 characters.')
-TOKEN=hmac.new(PASSWORD.encode(),b'somniloop-demo-cookie-v1',hashlib.sha256).hexdigest()
+if not PUBLIC and len(PASSWORD)<16: raise RuntimeError('Set DEMO_PASSWORD to a private password of at least 16 characters, or explicitly set DEMO_PUBLIC=true.')
+TOKEN=None if PUBLIC else hmac.new(PASSWORD.encode(),b'somniloop-demo-cookie-v1',hashlib.sha256).hexdigest()
 active=None
 handoff=asyncio.Lock()
 async def app(scope,receive,send):
@@ -21,13 +23,13 @@ async def app(scope,receive,send):
     try: cookies.load(headers.get(b'cookie',b'').decode('latin1'))
     except Exception: pass
     cookie=cookies.get('somni_demo')
-    valid=bool(cookie and hmac.compare_digest(cookie.value,TOKEN))
+    valid=PUBLIC or bool(cookie and hmac.compare_digest(cookie.value,TOKEN))
     if kind=='websocket':
         host=headers.get(b'host',b''); origin=headers.get(b'origin',b'')
         if not valid or origin!=b'https://'+host or path!='/research/ws':
-            log.warning('SomniLoop WS denied: authenticated=%s origin_matches=%s path_matches=%s',valid,origin==b'https://'+host,path=='/research/ws')
+            log.warning('SomniLoop WS denied: access_allowed=%s origin_matches=%s path_matches=%s',valid,origin==b'https://'+host,path=='/research/ws')
             await send({'type':'websocket.close','code':1008}); return
-        # Only one replay worker. A newly authenticated tab takes ownership.
+        # Only one replay worker. A newly admitted tab takes ownership.
         # Wait for the old worker's session cleanup before starting a new one.
         async with handoff:
             if active is not None:
@@ -53,7 +55,7 @@ async def app(scope,receive,send):
                 await send({'type':'websocket.close','code':4001})
             except (RuntimeError,OSError):
                 pass
-            log.info('SomniLoop WS replaced by newer authenticated connection')
+            log.info('SomniLoop WS replaced by newer admitted connection')
         finally:
             if active is owner:
                 active=None
@@ -70,6 +72,9 @@ async def app(scope,receive,send):
         return await response(404,b'Not found')
     async def wrapped(message):
         if message['type']=='http.response.start':
-            message=dict(message,headers=[*message.get('headers',[]),(b'set-cookie',f'somni_demo={TOKEN}; Path=/; Secure; HttpOnly; SameSite=Strict'.encode()),(b'cache-control',b'no-store')])
+            outgoing=[*message.get('headers',[]),(b'cache-control',b'no-store')]
+            if not PUBLIC:
+                outgoing.append((b'set-cookie',f'somni_demo={TOKEN}; Path=/; Secure; HttpOnly; SameSite=Strict'.encode()))
+            message=dict(message,headers=outgoing)
         await send(message)
     await upstream(scope,receive,wrapped)
